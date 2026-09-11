@@ -15,6 +15,7 @@ struct Home: View {
     @State private var showDetail: Bool = false
     @State private var heroProgress: CGFloat = 0
     @State private var showHeroView: Bool = true
+    @State private var dragProgress: CGFloat = 0
 
     
     var body: some View {
@@ -32,38 +33,38 @@ struct Home: View {
                             anchor in
                             return [profile.id.uuidString: anchor]
                         })
-                    VStack(alignment: .leading, spacing: 6, content: {
-                        Text(profile.userNmae)
-                            .fontWeight(.semibold)
-                        Text(profile.lastMsg)
-                            .font(.caption2)
-                            .foregroundStyle(.gray)
-                    })
+                    ProfileText(profile: profile)
+                        .opacity(selectedProfile?.id == profile.id ? 0 : 1)
+                        .anchorPreference(key: AnchorKey.self, value: .bounds) { anchor in
+                            [profile.id.uuidString + "_TEXT": anchor]
+                        }
+                }
+                .transformAnchorPreference(key: AnchorKey.self, value: .bounds) { value, anchor in
+                    value[profile.id.uuidString + "_ROW"] = anchor
                 }
                 .contentShape(.rect)
                 .onTapGesture {
                     selectedProfile = profile
                     showDetail = true
                     
-                    withAnimation(.snappy(duration: 0.35, extraBounce: 0), completionCriteria: .logicallyComplete){
+                    withAnimation(.timingCurve(0.2, 1.3, 0.35, 1, duration: 0.48), completionCriteria: .removed){
                         heroProgress = 1.0
                     } completion:{
-                        Task{
-                            try? await Task.sleep(for: .seconds(0.1))
-                            showHeroView = false
-                            
-                        }
+                        showHeroView = false
                     }
                 }
             }
             .navigationTitle("progress Effect")
         }
+        .blur(radius: 12 * heroProgress * (1 - dragProgress))
+        .allowsHitTesting(!showDetail)
         .overlay{
             DetailView(
                selectedProfile: $selectedProfile,
                showDetail: $showDetail,
                heroProgress: $heroProgress,
-               showHeroView: $showHeroView
+               showHeroView: $showHeroView,
+               dragProgress: $dragProgress
             )
         }
         /// Hero Animation Layer
@@ -85,6 +86,24 @@ struct Home: View {
                         x: destinationRect.minX - sourceRect.minX,
                         y: destinationRect.minY - sourceRect.minY
                     )
+
+                    // Use the same page-to-row geometry in both directions.
+                    if let row = value[selectedProfile.id.uuidString + "_ROW"],
+                       let page = value["DETAIL_PAGE"] {
+                        let rowRect = geomotry[row]
+                        let pageRect = geomotry[page]
+                        RoundedRectangle(cornerRadius: 12 * (1 - heroProgress))
+                            .fill(.white)
+                            .frame(
+                                width: rowRect.width + (pageRect.width - rowRect.width) * heroProgress,
+                                height: rowRect.height + (pageRect.height - rowRect.height) * heroProgress
+                            )
+                            .offset(
+                                x: rowRect.minX + (pageRect.minX - rowRect.minX) * heroProgress,
+                                y: rowRect.minY + (pageRect.minY - rowRect.minY) * heroProgress
+                            )
+                            .opacity(showHeroView ? 1 : 0)
+                    }
                     
                     /// YOUR HERO VIEW
                     Image(selectedProfile.profilePicture)
@@ -95,16 +114,32 @@ struct Home: View {
                             height: sourceRect.height + (diffSize.height * heroProgress)
                         )
                     
-                        .clipShape(.rect(cornerRadius: radius))
+                        .clipShape(.rect(cornerRadius: radius + (25 * (1 - dragProgress * 0.25) - radius) * heroProgress))
                         .offset(
                             x: sourceRect.minX + (diffOrigin.x * heroProgress),
                             y: sourceRect.minY + (diffOrigin.y * heroProgress)
                         )
                         .opacity(showHeroView ? 1: 0)
+
+                    if let textSource = value[selectedProfile.id.uuidString + "_TEXT"],
+                       let textDestination = value["DETAIL_TEXT"] {
+                        let start = geomotry[textSource]
+                        let end = geomotry[textDestination]
+                        let textScale = 1 + (end.width / max(start.width, 1) - 1) * heroProgress
+
+                        ProfileText(profile: selectedProfile)
+                            .scaleEffect(textScale, anchor: .topLeading)
+                            .offset(
+                                x: start.minX + (end.minX - start.minX) * heroProgress,
+                                y: start.minY + (end.minY - start.minY) * heroProgress
+                            )
+                            .opacity(showHeroView ? 1 : 0)
+                    }
                 }
                    
                 
             }
+            .allowsHitTesting(false)
             
         })
     }
@@ -117,16 +152,21 @@ struct DetailView: View{
     @Binding var showDetail: Bool
     @Binding var heroProgress: CGFloat
     @Binding var showHeroView: Bool
+    @Binding var dragProgress: CGFloat
     /// Color Scheme Based Background Color
     @Environment(\.colorScheme) private var scheme
     @GestureState private var isDragging: Bool = false
-    @State private var offset: CGFloat = .zero
+    @State private var offset: CGSize = .zero
+    @State private var isDismissing: Bool = false
+    @State private var dragAnchor: UnitPoint = .center
     var body: some View{
         if let selectedProfile, showDetail {
-            GeometryReader{
-                let size = $0.size
+            GeometryReader{ geometry in
+                let size = geometry.size
+                let safeArea = geometry.safeAreaInsets
+                let pageHeight = size.height + safeArea.top + safeArea.bottom
                 
-                ScrollView(.vertical){
+                VStack(spacing: 0){
                     /// Detail Profile Image View
                     Rectangle()
                         .fill(.clear)
@@ -149,30 +189,23 @@ struct DetailView: View{
                             anchor in
                             return ["DESTINATION": anchor]
                         })
-                        .visualEffect {content, geometryProxy in
-                            content
-                                .offset(y: geometryProxy.frame(in: .scrollView) .minY > 0 ? -geometryProxy.frame(in: .scrollView).minY : 0)
+                    ProfileText(profile: selectedProfile)
+                        .anchorPreference(key: AnchorKey.self, value: .bounds) { anchor in
+                            ["DETAIL_TEXT": anchor]
                         }
+                        .padding(24)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: 0)
                 }
-                .scrollIndicators(.hidden)
-                .ignoresSafeArea()
-                .frame(width: size.width, height: size.height)
+                .frame(width: size.width, height: pageHeight)
                 .background{
                     Rectangle()
                         .fill(.white)
-                        .ignoresSafeArea()
                 }
                 /// close Button
                 .overlay(alignment: .topLeading){
                     Button(action: {
-                        showHeroView = true
-                        withAnimation(.snappy(duration: 0.35, extraBounce: 0), completionCriteria: .logicallyComplete){
-                            heroProgress = 0.0
-                        } completion:{
-                            showDetail = false
-                            self.selectedProfile = nil
-                        }
-                        
+                        dismissDetail()
                     }, label: {
                         Image(systemName: "xmark.circle")
                             .font(.largeTitle)
@@ -182,63 +215,109 @@ struct DetailView: View{
                     })
                     .buttonStyle(.glass)
                     .padding()
+                    .padding(.top, safeArea.top)
                     .opacity(showHeroView ? 0 : 1)
                     .animation(.snappy(duration: 0.2, extraBounce: 0), value: showHeroView)
                     
                 }
-                .offset(x: size.width - (size.width * heroProgress))
+                .transformAnchorPreference(key: AnchorKey.self, value: .bounds) { value, anchor in
+                    value["DETAIL_PAGE"] = anchor
+                }
+                .opacity(showHeroView ? 0 : 1)
+                // Scale around the initial touch so that point stays under the finger.
+                .scaleEffect(1 - dragProgress * 0.25, anchor: dragAnchor)
+                .offset(
+                    x: offset.width,
+                    y: offset.height - safeArea.top
+                )
                 .overlay(alignment: .leading){
                     Rectangle()
                         .fill(.clear)
                         .frame(width: 10)
                         .contentShape(.rect)
-                        .gesture(DragGesture()
+                        .allowsHitTesting(!showHeroView && !isDismissing)
+                        .gesture(DragGesture(coordinateSpace: .global)
                             .updating($isDragging, body: {
                                 _, out,_ in out = true
                             })
-                            .onChanged({value in
-                                var translation = value.translation.width
-                                translation = isDragging ? translation : .zero
-                                translation = translation > 0  ? translation : 0
-                                /// Coverting Into Progress
-                                let dragProgress = 1.0 - (translation / size.width)
-                                /// Limiting Progress btw 0~1
-                                let cappedProgress = min(max(0, dragProgress), 1)
-                                heroProgress = cappedProgress
-                                if !showHeroView{
-                                    showHeroView = true
+                            .onChanged({ value in
+                                // Track both axes directly in screen coordinates, without animation.
+                                var transaction = Transaction()
+                                transaction.disablesAnimations = true
+                                withTransaction(transaction) {
+                                    if offset == .zero {
+                                        let frame = geometry.frame(in: .global)
+                                        dragAnchor = UnitPoint(
+                                            x: min(max((value.startLocation.x - frame.minX) / max(size.width, 1), 0), 1),
+                                            y: min(max((value.startLocation.y - frame.minY + safeArea.top) / max(pageHeight, 1), 0), 1)
+                                        )
+                                    }
+                                    offset = CGSize(
+                                        width: max(value.translation.width, 0),
+                                        height: value.translation.height
+                                    )
+                                    dragProgress = min(hypot(offset.width, offset.height) / max(size.width * 0.6, 1), 1)
                                 }
                             })
-                                .onEnded({ value in
-                                    /// Closing Based on End Target
-                                    let velocity = value.velocity.width
-                                    
-                                    if((offset + velocity) > (size.width * 0.8)){
-                                        withAnimation(.snappy(duration: 0.35, extraBounce: 0), completionCriteria: .logicallyComplete){
-                                            heroProgress = .zero
-                                        } completion:{
-                                            offset = .zero
-                                            showDetail = false
-                                            showHeroView = true
-                                            self.selectedProfile = nil
-                                        }
-                                    }else{
-                                        /// 恢复展开状态：保持详情页可见，并在动画结束后重新展示大图
-                                        withAnimation(.snappy(duration: 0.35, extraBounce: 0), completionCriteria: .logicallyComplete){
-                                            heroProgress = 1.0
-                                            offset = .zero
-                                        } completion:{
-                                            showHeroView = false
-                                        }
+                            .onEnded({ value in
+                                let translation = max(value.translation.width, 0)
+                                let passedDistance = translation > size.width * 0.3
+                                let passedVelocity = translation > 10 && value.velocity.width > 700
+                                if passedDistance || passedVelocity {
+                                    dismissDetail()
+                                } else {
+                                    withAnimation(.snappy(duration: 0.35, extraBounce: 0)) {
+                                        offset = .zero
+                                        dragProgress = .zero
                                     }
-                                    
-                                })
+                                }
+                            })
                         )
+                }
+                .onChange(of: isDragging) { _, dragging in
+                    if !dragging && !isDismissing {
+                        withAnimation(.snappy(duration: 0.35, extraBounce: 0)) {
+                            offset = .zero
+                            dragProgress = .zero
+                        }
+                    }
                 }
                 
             }
         }
         
+    }
+
+    private func dismissDetail() {
+        guard !showHeroView && !isDismissing else { return }
+        // Keep the destination anchor at the release position during the hero animation.
+        isDismissing = true
+        showHeroView = true
+        withAnimation(.timingCurve(0.32, 0, 0.15, 1.16, duration: 0.32), completionCriteria: .removed) {
+            heroProgress = .zero
+        } completion: {
+            showDetail = false
+            selectedProfile = nil
+            offset = .zero
+            dragProgress = .zero
+            isDismissing = false
+        }
+    }
+
+}
+
+private struct ProfileText: View {
+    let profile: Profile
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(profile.userNmae)
+                .fontWeight(.semibold)
+            Text(profile.lastMsg)
+                .font(.caption2)
+                .foregroundStyle(.gray)
+        }
+        .fixedSize()
     }
 }
 
