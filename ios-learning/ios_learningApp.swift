@@ -13,8 +13,9 @@ struct ios_learningApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
             Item.self,
+            Dish.self,
         ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: ProcessInfo.processInfo.arguments.contains("-dish-tests"))
 
         do {
             return try ModelContainer(for: schema, configurations: [modelConfiguration])

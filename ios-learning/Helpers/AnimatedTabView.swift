@@ -14,6 +14,7 @@ protocol AnimatedTabSelectionProtocol: CaseIterable, Hashable{
 }
 
 struct AnimatedTabView<Selection: AnimatedTabSelectionProtocol, Content: TabContent<Selection>>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: Selection
     @TabContentBuilder<Selection> var contet : () -> Content
     
@@ -21,6 +22,7 @@ struct AnimatedTabView<Selection: AnimatedTabSelectionProtocol, Content: TabCont
     @State private var imageViews: [Selection: UIImageView] = [:]
     
     var effects: (Selection) -> [any DiscreteSymbolEffect & SymbolEffect]
+    var customAnimation: ((Selection, UIImageView) -> Void)? = nil
     
     var body: some View{
         TabView(selection: $selection){
@@ -32,9 +34,11 @@ struct AnimatedTabView<Selection: AnimatedTabSelectionProtocol, Content: TabCont
         })
         .compositingGroup()
         .onChange(of: selection) { oldValue, newValue in
+            guard !reduceMotion else { return }
             let symbolEffects = effects(newValue)
             guard let imageView = imageViews[newValue] else { return }
             
+            customAnimation?(newValue, imageView)
             for effect in symbolEffects {
                 imageView.addSymbolEffect(effect, options: .nonRepeating)
             }
