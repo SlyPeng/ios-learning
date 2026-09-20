@@ -19,4 +19,13 @@ extension MKCoordinateRegion {
             longitudinalMeters: 250000
         )
     }
+
+    /// 广场地图的近景：Apple Park 周边
+    static var plaza: Self {
+        Self(
+            center: applePark.center,
+            latitudinalMeters: 9000,
+            longitudinalMeters: 9000
+        )
+    }
 }

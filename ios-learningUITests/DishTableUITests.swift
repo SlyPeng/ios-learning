@@ -14,9 +14,11 @@ final class DishTableUITests: XCTestCase {
         XCTAssertFalse(app.buttons["dishes.zoomOut"].exists)
         XCTAssertFalse(app.buttons["dishes.zoomIn"].exists)
         let canvas = app.scrollViews["dishes.canvas"]
-        canvas.pinch(withScale: 0.7, velocity: -1)
+        // 画布是全屏的（会延伸到悬浮 tab bar 下面），直接 canvas.pinch 的手指会落到 tab bar 上。
+        // 改成在盘子本身上捏合，触点始终留在画布中间。
+        dish.pinch(withScale: 0.7, velocity: -1)
         XCTAssertLessThan(dish.frame.width, original.width)
-        canvas.pinch(withScale: 1.4, velocity: 1)
+        dish.pinch(withScale: 1.4, velocity: 1)
         capture(app, name: "Compact table")
         canvas.swipeLeft()
         canvas.swipeRight()
@@ -178,12 +180,12 @@ final class DishTableUITests: XCTestCase {
         app.launchArguments = ["-dish-tests"]
         app.launch()
         app.tabBars.buttons["餐桌"].tap()
-        let canvas = app.scrollViews["dishes.canvas"]
         let dish = app.buttons["dish.宫保鸡丁"]
         XCTAssertTrue(dish.waitForExistence(timeout: 5))
         let before = dish.frame
         for scale: CGFloat in [1.4, 1.8, 0.7] {
-            canvas.pinch(withScale: scale, velocity: scale > 1 ? 1 : -1)
+            // 同上：在盘子上捏合，避免触点落到悬浮 tab bar 上误切 tab。
+            dish.pinch(withScale: scale, velocity: scale > 1 ? 1 : -1)
             XCTAssertLessThan(abs(dish.frame.midX - before.midX), 3)
             XCTAssertLessThan(abs(dish.frame.midY - before.midY), 3)
         }

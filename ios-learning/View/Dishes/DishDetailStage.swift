@@ -161,10 +161,10 @@ private final class DishDetailClock {
 }
 
 struct DishCardMotion {
-    var values: [CallSpring]
+    var values: [CardSpring]
     // Independent positional channels retain their own velocity when targets change.
     init(rect: CGRect, zoom: CGFloat, progress: CGFloat) {
-        values = [rect.midX, rect.midY, rect.width, rect.height, zoom, progress].map { CallSpring(value: $0, target: $0) }
+        values = [rect.midX, rect.midY, rect.width, rect.height, zoom, progress].map { CardSpring(value: $0, target: $0) }
     }
     var rect: CGRect { CGRect(x: values[0].value - values[2].value / 2, y: values[1].value - values[3].value / 2,
                              width: max(1, values[2].value), height: max(1, values[3].value)) }
@@ -241,7 +241,7 @@ final class DishDetailCard: UIViewController, UIGestureRecognizerDelegate {
         scroll = host.view.firstDescendant(of: UIScrollView.self)
         refreshHero()
         if !reduceMotion {
-            motion.values[4] = CallSpring(value: sourceRect.width / max(hero.width, 1), target: sourceRect.width / max(hero.width, 1))
+            motion.values[4] = CardSpring(value: sourceRect.width / max(hero.width, 1), target: sourceRect.width / max(hero.width, 1))
         }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
         pan.delegate = self
@@ -254,7 +254,7 @@ final class DishDetailCard: UIViewController, UIGestureRecognizerDelegate {
         scroll = host.view.firstDescendant(of: UIScrollView.self)
         refreshHero()
         if !reduceMotion {
-            motion.values[4] = CallSpring(value: sourceRect.width / max(hero.width, 1), target: sourceRect.width / max(hero.width, 1))
+            motion.values[4] = CardSpring(value: sourceRect.width / max(hero.width, 1), target: sourceRect.width / max(hero.width, 1))
         }
         render()
     }

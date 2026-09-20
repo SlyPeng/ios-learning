@@ -12,12 +12,14 @@ import SwiftData
 enum AppTab: AnimatedTabSelectionProtocol{
     case call
     case table
+    case plaza
     case settings
     
     var symbolImage: String{
         switch self{
         case .call: return "phone.down.waves.left.and.right"
         case .table :return "fork.knife"
+        case .plaza: return "square.grid.2x2"
         case .settings: return "gearshape.fill"
         }
     }
@@ -26,6 +28,7 @@ enum AppTab: AnimatedTabSelectionProtocol{
         switch self{
         case .call: return "Call"
         case .table :return "餐桌"
+        case .plaza: return "广场"
         case .settings: return "Settings"
         }
     }
@@ -45,6 +48,10 @@ struct ContentView: View {
                 DishTableView()
             }
             
+            Tab.init(AppTab.plaza.title, systemImage: AppTab.plaza.symbolImage, value: .plaza){
+                PlazaView()
+            }
+            
             Tab.init(AppTab.settings.title, systemImage: AppTab.settings.symbolImage, value: .settings){
                 AppleDesignPlayground()
             }
@@ -52,6 +59,7 @@ struct ContentView: View {
             switch tab {
             case .call : [.bounce.up]
             case .table : []
+            case .plaza : [.bounce.up]
             case .settings : [.rotate]
             }
         } customAnimation: { tab, imageView in

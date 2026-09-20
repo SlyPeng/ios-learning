@@ -4,7 +4,7 @@ struct Home: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var selectedProfile: Profile?
-    @State private var transition = CallTransition()
+    @State private var transition = CardTransition()
 
     var body: some View {
         NavigationStack {
@@ -34,7 +34,7 @@ struct Home: View {
                             .contentShape(.rect)
                             .transformAnchorPreference(key: AnchorKey.self, value: .bounds) { $0[profile.id.uuidString + "_ROW"] = $1 }
                         }
-                        .buttonStyle(CallPressStyle())
+                        .buttonStyle(CardPressStyle())
                         .listRowInsets(EdgeInsets())
                         .accessibilityIdentifier("call.profile.\(profile.userNmae)")
                     }
@@ -132,7 +132,7 @@ private struct CallCard: View {
     @GestureState private var gestureActive = false
     @State private var acceptsReturnGesture: Bool?
     let profile: Profile
-    let transition: CallTransition
+    let transition: CardTransition
     let sourcePage: CGRect
     let sourceImage: CGRect
     let sourceText: CGRect
@@ -143,10 +143,10 @@ private struct CallCard: View {
     let globalOrigin: CGPoint
 
     private var progress: CGFloat { transition.pose.progress }
-    private var basePage: CGRect { interpolate(sourcePage, destinationPage) }
-    private var page: CGRect { transform(basePage) }
-    private var image: CGRect { transform(interpolate(sourceImage, destinationImage)) }
-    private var text: CGRect { transform(interpolate(sourceText, destinationText)) }
+    private var basePage: CGRect { CardGeometry.interpolate(sourcePage, destinationPage, progress: progress) }
+    private var page: CGRect { CardGeometry.transform(basePage, basePage: basePage, pose: transition.pose) }
+    private var image: CGRect { CardGeometry.transform(CardGeometry.interpolate(sourceImage, destinationImage, progress: progress), basePage: basePage, pose: transition.pose) }
+    private var text: CGRect { CardGeometry.transform(CardGeometry.interpolate(sourceText, destinationText, progress: progress), basePage: basePage, pose: transition.pose) }
     private var chromeOpacity: CGFloat { min(max((progress - 0.55) / 0.45, 0), 1) }
 
     var body: some View {
@@ -177,7 +177,7 @@ private struct CallCard: View {
                             in: .circle
                         )
                 }
-                .buttonStyle(CallPressStyle())
+                .buttonStyle(CardPressStyle())
                 .accessibilityLabel("关闭联系人")
                 .accessibilityIdentifier("call.close")
                 Spacer()
@@ -206,7 +206,7 @@ private struct CallCard: View {
                 .updating($gestureActive) { _, active, _ in active = true }
                 .onChanged { value in
                     if acceptsReturnGesture == nil {
-                        acceptsReturnGesture = CallGestureDecision.canBeginReturn(
+                        acceptsReturnGesture = CardGestureDecision.canBeginReturn(
                             startX: value.startLocation.x,
                             leftEdge: destinationPage.minX + globalOrigin.x,
                             translation: value.translation
@@ -238,25 +238,6 @@ private struct CallCard: View {
     }
 
     private var cornerRadius: CGFloat { max(0, (12 + 16 * progress) * transition.pose.scale) }
-
-    private func interpolate(_ start: CGRect, _ end: CGRect) -> CGRect {
-        CGRect(
-            x: start.minX + (end.minX - start.minX) * progress,
-            y: start.minY + (end.minY - start.minY) * progress,
-            width: max(1, start.width + (end.width - start.width) * progress),
-            height: max(1, start.height + (end.height - start.height) * progress)
-        )
-    }
-
-    private func transform(_ rect: CGRect) -> CGRect {
-        let scale = transition.pose.scale
-        return CGRect(
-            x: basePage.midX + (rect.minX - basePage.midX) * scale + transition.pose.offset.width,
-            y: basePage.midY + (rect.minY - basePage.midY) * scale + transition.pose.offset.height,
-            width: rect.width * scale,
-            height: rect.height * scale
-        )
-    }
 }
 
 private struct CallProfileText: View {
@@ -269,16 +250,6 @@ private struct CallProfileText: View {
         }
         .fixedSize()
         .foregroundStyle(.primary)
-    }
-}
-
-private struct CallPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
     }
 }
 
